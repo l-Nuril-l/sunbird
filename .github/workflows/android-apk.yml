@@ -19,7 +19,7 @@ jobs:
           mkdir -p apk
           base_url=$(jq -r .android.url web/discord.json)
           for split in base config.arm64_v8a config.xxhdpi config.en; do
-            curl -fsSL "${base_url}${split}.apk" -o "apk/${split}.apk"
+            curl -fsSL "${base_url}${split}" -o "apk/${split}.apk"
           done
       - name: Build loader and patched APK
         run: |
