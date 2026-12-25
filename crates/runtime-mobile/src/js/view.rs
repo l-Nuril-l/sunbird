@@ -431,6 +431,8 @@ pub fn node_info_object<'js>(ctx: &Ctx<'js>, info: &NodeInfo) -> rquickjs::Resul
    let obj = Object::new(ctx.clone())?;
    obj.set("id", info.id)?;
    obj.set("kind", info.kind.clone())?;
+   obj.set("uri", info.uri.clone())?;
+   obj.set("text", info.text.clone())?;
    obj.set("accessibilityId", info.accessibility_id.clone())?;
    obj.set("parent", info.parent)?;
    obj.set("children", info.children.clone())?;

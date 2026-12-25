@@ -1500,6 +1500,10 @@ declare namespace Phoenix {
     readonly id: number;
     /// Phoenix `ViewKind` when Remote Debug Shell is enabled, else `null`.
     readonly kind: string | null;
+    /// The URI an `image` node shows, like a `picked://` media handle, or `null`.
+    readonly uri: string | null;
+    /// The text a `text` node shows, or `null`.
+    readonly text: string | null;
     readonly accessibilityId: string | null;
     readonly parent: number | null;
     readonly children: number[];
