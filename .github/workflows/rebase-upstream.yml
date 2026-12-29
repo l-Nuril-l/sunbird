@@ -1,0 +1,89 @@
+name: rebase-upstream
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: rebase-upstream
+  cancel-in-progress: false
+
+jobs:
+  rebase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for sync token
+        id: token
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if [ -n "$SYNC_TOKEN" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Add a SYNC_TOKEN repository secret with Contents and Workflows write access to enable rebasing."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.token.outputs.ok == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.SYNC_TOKEN }}
+          fetch-depth: 0
+      - if: steps.token.outputs.ok == 'true'
+        name: Rebase branches and rebuild APK
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add upstream https://github.com/sunbird-tools/sunbird.git
+          git fetch upstream main
+          git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+          failed=0
+          main_changed=false
+          # Only main is rebased automatically; rebasing runtime-node-info
+          # creates new Gerrit patchsets while the PR is under review.
+          for branch in main; do
+            if ! git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+              echo "Skipping missing branch $branch"
+              continue
+            fi
+            old=$(git rev-parse "refs/remotes/origin/$branch")
+            git switch -C "$branch" "origin/$branch"
+            if ! git rebase upstream/main; then
+              echo "::error::Rebase of $branch onto upstream/main conflicted; resolve manually."
+              git rebase --abort
+              failed=1
+              continue
+            fi
+            if [ "$(git rev-parse HEAD)" = "$old" ]; then
+              echo "$branch is already up to date"
+              continue
+            fi
+            if git push --force-with-lease="refs/heads/$branch:$old" origin "refs/heads/$branch:refs/heads/$branch"; then
+              if [ "$branch" = main ]; then
+                main_changed=true
+              fi
+            else
+              echo "::error::Could not push $branch; check that SYNC_TOKEN can write contents and workflows."
+              failed=1
+            fi
+          done
+          if [ "$main_changed" = true ]; then
+            echo "Triggering android-apk for the rebased main"
+            if ! curl -fsS -X POST \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/android-apk.yml/dispatches" \
+              -d '{"ref":"main"}'; then
+              echo "::error::Could not trigger android-apk."
+              failed=1
+            fi
+          fi
+          exit "$failed"
